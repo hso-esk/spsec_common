@@ -34,4 +34,4 @@ Core logic for converting raw structs into byte-streams appropriate for the netw
 - **Session Frames**: Preparing the Data Plane payloads for the physical transport layer (`messages_session.c`).
 
 ### 4. Cryptographic Primitives Wrapper
-Files like `crypto_backend_wolfssl.c` and `crypto_backend_mbedtls.c` wrap the underlying library calls, enforcing SPsec constraints like the requirement for a True Random Number Generator (TRNG).
+Files like `crypto_backend_wolfssl.c` and `crypto_backend_mbedtls.c` wrap the underlying library calls (AEAD, HKDF, random numbers), so the rest of the code does not depend on the crypto library.

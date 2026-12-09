@@ -1,6 +1,6 @@
 # Log tags (SPSEC_LOG_TAGS)
 
-Flash is tight on the LPC55S16 board (the participant image fills 99.9 % of its 97 KB slot).
+Flash is limited on small boards such as the LPC55S16.
 Most of the space the log costs is its text: about 14 KB of format strings at
 SPSEC_LOG_COMPILE_LEVEL=WARNING, plus the logger names and the formatter. With
 `SPSEC_LOG_TAGS=1` a log message is written as a short tag: the message id and its arguments.
@@ -54,7 +54,7 @@ the decoder print the short wording.
 
 Why a hash and not a counter in a checked-in table:
 
-* The source stays the single source of truth. No id is written next to the 700 call sites, and
+* The source stays the single source of truth. No id is written next to the 800 call sites, and
   there is no table to keep in sync across the five repositories that share these macros
   (spsec_common, spsec_participant, spsec_can_protocol, the platforms, the firmware).
 * Ids do not depend on line numbers or on the order of files: moving code, adding messages or
@@ -81,7 +81,7 @@ about 1 MB. `spsec_log_id()` does the final mix at run time (a few instructions 
 `spsec_log_format_check()` is declared with `__attribute__((format(printf, 1, 2)))` and used
 only inside `sizeof`: it is never called, emits no code, and lets the compiler check every call's
 arguments against the full format. The full-text path (`log_message`) has no format attribute,
-so tag builds are the first to show these warnings: the board build shows 58 `-Wformat`
+so tag builds are the first to show these warnings: the board build shows 65 `-Wformat`
 warnings, all `%u`/`%x`/`%X`/`%d` with a `uint32_t` argument, which is `unsigned long` on
 arm-none-eabi. They are harmless for both paths (32-bit values, and tags carry the argument's own
 width) but they are real format/type mismatches.
@@ -89,9 +89,9 @@ width) but they are real format/type mismatches.
 ## Tools
 
 ```
-python3 tools/log_tags.py ROOT... [-o log_tags.json] [--tsv log_tags.tsv] [--stats]
-python3 tools/log_decode.py --table log_tags.json [--short] [--target ilp32|lp64] [FILE...]
-python3 tools/log_decode.py --src common spsec_participant spsec_can_protocol platform src < serial.log
+python3 common/tools/log_tags.py ROOT... [-o log_tags.json] [--tsv log_tags.tsv] [--stats]
+python3 common/tools/log_decode.py --table log_tags.json [--short] [--target ilp32|lp64] [FILE...]
+python3 common/tools/log_decode.py --src common spsec_participant spsec_can_protocol platform src < serial.log
 python3 -m unittest discover -s tools/tests -v
 ```
 
