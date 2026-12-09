@@ -183,31 +183,31 @@ class LogTagTests(unittest.TestCase):
                   "  LOG_DEBUG(logger_name_ptr, \"%s\", (const char *)0);"]
         # Small translation units keep the compiler's memory low (each site folds a hash).
         head = ["#include <stdint.h>", "#include <stddef.h>", '#include "spsec_common.h"',
-                'static const char *logger_name_ptr = "harness";']
+                'static const char *logger_name_ptr = "logtest";']
         chunk = 40
-        harnesses, names = [], []
+        gen_sources, names = [], []
         for k in range(0, len(calls), chunk):
             name = "run_%d" % (k // chunk)
-            path = os.path.join(self.tmp, "harness_msgs_%d.c" % (k // chunk))
+            path = os.path.join(self.tmp, "gen_msgs_%d.c" % (k // chunk))
             with open(path, "w") as fh:
                 fh.write("\n".join(head + ["void %s(void);" % name, "void %s(void) {" % name]
                                    + calls[k:k + chunk] + ["}"]) + "\n")
-            harnesses.append(path)
+            gen_sources.append(path)
             names.append(name)
-        harness = os.path.join(self.tmp, "harness_main.c")
-        with open(harness, "w") as fh:
+        main_src = os.path.join(self.tmp, "gen_main.c")
+        with open(main_src, "w") as fh:
             fh.write("".join("void %s(void);\n" % n for n in names)
                      + "void run_all(void);\nvoid run_all(void) {\n"
                      + "".join("  %s();\n" % n for n in names) + "}\n")
-        stubs = os.path.join(self.tmp, "harness_stubs.c")
+        stubs = os.path.join(self.tmp, "gen_stubs.c")
         with open(stubs, "w") as fh:
             fh.write(STUBS)
-        src = [os.path.join(REPO, "spsec_common.c"), stubs, harness] + harnesses
+        src = [os.path.join(REPO, "spsec_common.c"), stubs, main_src] + gen_sources
         full = self.compile("full", src, [])
         tags = self.compile("tags", src, ["SPSEC_LOG_TAGS=1"])
         out_full = subprocess.run([full], check=True, capture_output=True).stdout.decode("utf-8", "replace")
         out_tags = subprocess.run([tags], check=True, capture_output=True).stdout.decode("utf-8", "replace")
-        sites, errors = log_tags.scan(harnesses)
+        sites, errors = log_tags.scan(gen_sources)
         self.assertEqual(errors, [])
         messages, collisions = log_tags.build_table(sites)
         self.assertEqual(collisions, [])
