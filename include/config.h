@@ -18,8 +18,12 @@
 
 /* Session timeout defaults, also used directly by session_handshake.c when
  * initializing a session before config is consulted. */
-#define DEFAULT_SESSION_TIMEOUT_US 10000000ULL        /* 10 seconds */
+/* Server: the longest wait between two requests of the Client in an open
+ * session (SPsec302 v1.42 §6.1). */
+#define DEFAULT_SESSION_TIMEOUT_US 1000000ULL         /* 1 second */
 #define DEFAULT_SESSION_RESPONSE_TIMEOUT_US 100000ULL /* 100ms */
+/* Warning state hold time, SPsec302 v1.44 §8 default. */
+#define DEFAULT_WARNING_HOLD_TIME_US 10000000ULL /* 10 seconds */
 
 // Centralized ParticipantConfig struct + load/save/validate helpers, so
 // config isn't scattered across the codebase.
@@ -46,12 +50,13 @@ typedef struct {
 
   /* Time synchronization */
   bool enable_timesync_role;        /**< Enable time sync authority role */
-  /* Offsets in reference 0.1ms ticks, converted to timer domain at use. */
+  /* Offsets are in REFERENCE 0.1ms ticks, converted via timer_reference_ticks() so they keep their
+     meaning at every CAN FD data bitrate. */
   uint16_t timesync_offset;         /**< Time sync offset in reference 0.1ms ticks */
   uint16_t broadcast_offset;        /**< Broadcast offset in reference 0.1ms ticks */
   int timesync_retry_delay_seconds; /**< Time sync retry delay */
   uint64_t timesync_broadcast_interval_us; /**< Time sync broadcast interval */
-  /**< Silence window after which an invalid sync broadcast triggers restart recovery. */
+  /**< Sync timeout before SNC_REFR_TIMEOUT is reported (SPsec302 §6.6.1). */
   uint64_t timesync_broadcast_wait_us;
   /**< When the Sync role draws a fresh Communication Key Derivation Salt. */
   spsec_csalt_regen_mode_t csalt_regen_mode;
@@ -64,7 +69,7 @@ typedef struct {
   uint8_t heartbeat_timing; /**< Heartbeat cycle time (enum value) */
 
   /* Session configuration */
-  uint64_t session_timeout_us;          /**< Overall session timeout */
+  uint64_t session_timeout_us;          /**< Longest wait between two Client requests */
   uint64_t session_response_timeout_us; /**< Response timeout */
 
   /* Warning state configuration */
@@ -80,19 +85,14 @@ typedef struct {
   bool log_structured;   /**< Enable structured (JSON) logging */
 
   /* Version information */
-  char core_version_info[16];      /**< Core version string */
+  char core_version_info[16];      /**< Core (firmware) version string, 57h */
+  char generic_version_info[16];   /**< SPsec201 version string, 58h */
   char mapping_version_info[16];   /**< Mapping version string */
   char device_identification[128]; /**< Device identification string */
 } ParticipantConfig;
 
 int config_init_defaults(ParticipantConfig *config_ptr);
 
-// Timer tick resolution (ns) for a SPSEC_CAN_DATA_* bitrate value from
-// spsec_registers.h; 100000 for anything unrecognized.
-uint32_t spsec_tick_ns_for_data_bitrate(uint8_t can_data_bitrate);
-
-// Largest data-plane acceptance window for the given timer tick resolution.
-uint32_t spsec_max_accept_window_ticks(uint32_t tick_ns);
 
 // JSON config file (TOML support planned).
 int config_load_from_file(ParticipantConfig *config_ptr, const char *config_file_ptr);

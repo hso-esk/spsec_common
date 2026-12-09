@@ -218,8 +218,8 @@ int8_t communication_keys_init(CommunicationKeys *commkeys_ptr) {
   memset(commkeys_ptr->even_key_ts_part, 0, sizeof(commkeys_ptr->even_key_ts_part));
   memset(commkeys_ptr->odd_key_ts_part, 0, sizeof(commkeys_ptr->odd_key_ts_part));
   commkeys_ptr->use_odd_key = false;
-  memset(commkeys_ptr->csalt, 0,
-         4); // Initialize csalt to zero (will be set from time sync response)
+  // Zero until set from the parameter authentication response
+  memset(commkeys_ptr->csalt, 0, sizeof(commkeys_ptr->csalt));
 
   LOG_INFO(logger_name_ptr, "Communication keys initialized successfully");
   return 0;

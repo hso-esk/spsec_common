@@ -18,8 +18,18 @@
 // LED status indication for the SPsec state machine. Currently just logs
 // the state changes; embedded ports should drive real LEDs here.
 
-// Update status LEDs according to current SPsec state.
+// Updates LEDs for the SPsec state (SPsec302 V40 §8.1): not-active red, waiting green blink,
+// secure green, warning red+green alternate, configuration green blink.
 void led_status_update(spsec_state_t state, bool alert_flag);
+
+// Events shown briefly instead of the state colour (RGB LED): heartbeat blue, time sync broadcast
+// taken magenta, time sync broadcast sent yellow.
+typedef enum {
+  LED_EVENT_HEARTBEAT_SENT = 1,
+  LED_EVENT_TIMESYNC_RECEIVED = 2,
+  LED_EVENT_TIMESYNC_SENT = 3,
+} led_event_t;
+void led_status_event(led_event_t event);
 
 signed char led_status_init(void);
 

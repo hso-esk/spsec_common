@@ -192,6 +192,9 @@ spsecwritesegmentrequest_new(uint8_t participant_id, uint32_t cnt,
 
 void spsecwritesegmentrequest_free(SPsecClientWriteSegmentRequest *msg_ptr) {
   if (msg_ptr) {
+    // plaintext of a key or salt write: wipe before free (plain volatile loop)
+    for (volatile uint8_t *w = msg_ptr->data_ptr; w && w < msg_ptr->data_ptr + msg_ptr->data_len; w++)
+      *w = 0;
     free(msg_ptr->data_ptr);
     free(msg_ptr->ciphertext_ptr);
     free(msg_ptr);

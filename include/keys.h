@@ -16,20 +16,26 @@
 #include <stdint.h>
 
 #define KEY_LEN 32
-/* Pre-shared salt length: 8 (default) or 12 (fills 16-byte nonce). */
-#ifndef SALT_LEN
-#define SALT_LEN 8
-#endif
+/* Pre-shared salt: 128 bit (SPsec302 v1.44 §2.5). */
+#define SALT_LEN 16
+/* Communication Key Derivation Salt: 64 bit (SPsec302 v1.44 §6.5.2). */
+#define CSALT_LEN 8
+/* Communication Key KDF salt: 96 bit (SPsec302 v1.44 §4.5, Fig. 3). */
+#define COMM_KEY_SALT_LEN 12
+/* Even/odd key cache tag: source epoch (5 bytes) + valid marker. */
+#define COMM_KEY_TAG_LEN 6
 #define REQUIRED_NONCE_LEN 16
 
-/* Acceptance window for data-plane replay protection (150 reference ticks = 15 ms). */
-#define SPSEC_ACCEPT_WINDOW_TICKS 150
+/* Timestamp Validity Bits n (SPsec302 v1.44 §2.3.5.4, §2.9.1): the receiver rebuilds the timestamp
+   from the n LSBs, window ±2^(n-1) ticks of 100 us; 9 gives ±25.6 ms. */
+#define SPSEC_TS_VALIDITY_BITS_MIN 8
+#define SPSEC_TS_VALIDITY_BITS_MAX 12
+#define SPSEC_TS_VALIDITY_BITS_DEFAULT 9
 
 /* Associated data length for data-plane AEAD: CAN ID (4) + length byte (1). */
 #define DATA_AAD_LEN 5
 
 #define KEY_SELECTOR_ZERO 1
-#define KEY_SELECTOR_SESSION 2
 #define KEY_SELECTOR_SEED 13
 #define KEY_SELECTOR_INTEGRATOR 14
 #define KEY_SELECTOR_PROVISIONING 15
@@ -72,12 +78,12 @@ typedef struct {
 
   uint8_t even_key[KEY_LEN];
   uint8_t odd_key[KEY_LEN];
-  uint8_t even_key_ts_part[5];
-  uint8_t odd_key_ts_part[5];
+  uint8_t even_key_ts_part[COMM_KEY_TAG_LEN];
+  uint8_t odd_key_ts_part[COMM_KEY_TAG_LEN];
   bool use_odd_key; // reflects last timestamp passed to
                     // communication_keys_update
-  uint8_t csalt[4]; // Communication Key Derivation Salt (received from time
-                    // sync response)
+  uint8_t csalt[CSALT_LEN]; // Communication Key Derivation Salt (received
+                            // from the parameter authentication response)
 } CommunicationKeys;
 
 int8_t communication_keys_init(CommunicationKeys *commkeys_ptr);

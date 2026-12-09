@@ -31,10 +31,11 @@ typedef struct {
   uint8_t seconds_symbol_index;
   uint32_t tick_ns; // tick resolution in nanoseconds (default 100000)
 
-  // DWT cycle counter based timekeeping
-  uint64_t start_cycles64; // 64-bit cycle count at (re)start
-  uint64_t cycle_high;  // high 32-bit overflow accumulator (multiple of 2^32)
-  uint32_t last_cyccnt; // last observed DWT->CYCCNT (low 32 bits)
+  // Monotonic reference from the platform clock (platform_monotonic_us()),
+  // the counterpart of start_mono in the Linux timer below.
+  uint64_t start_us; // monotonic microseconds at tick_base
+  int synced; // 0 until first authoritative timestamp; gates the
+              // backward-jump guard until the random start epoch is replaced
 } FreeRunningTimer;
 #else
 typedef struct {
@@ -57,7 +58,12 @@ typedef struct {
 } FreeRunningTimer;
 #endif
 
-// Start timer at base resolution; seconds_symbol_index scales speed.
+// Monotonic microseconds of the platform clock; unlike the timer, time synchronization never changes
+// it, so local durations (session timeout) use it.
+uint64_t platform_monotonic_us(void);
+
+// Starts the tick at 100us; seconds_symbol_index [0..15] selects display speed (8 = neutral).
+// Call timer_set_tick_ns() afterwards to match the CAN FD data bitrate (config.h).
 signed char timer_init(FreeRunningTimer *timer_ptr, uint8_t seconds_symbol_index);
 void timer_destroy(FreeRunningTimer *timer_ptr);
 

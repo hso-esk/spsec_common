@@ -129,6 +129,10 @@ const char *spsec_error_string(spsec_result_t error_code) {
     return "Random number generation failed";
   case SPSEC_ERROR_PLATFORM_SOCKET:
     return "Socket operation failed";
+  case SPSEC_ERROR_REGISTER_LENGTH_TOO_SMALL:
+    return "Write shorter than the register";
+  case SPSEC_ERROR_KEY_SET_INCOMPLETE:
+    return "Key set not complete (key and salt not written before key ID)";
 
   default:
     return "Unknown error";

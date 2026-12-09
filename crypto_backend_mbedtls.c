@@ -21,11 +21,23 @@ typedef struct {
   mbedtls_gcm_context gcm;
   mbedtls_chachapoly_context chachapoly;
   uint8_t key[KEY_LEN];
+  // Key the GCM context holds: the key schedule (and the GHASH table) is kept
+  // while the key stays the same - it changes once per epoch, not per frame.
+  uint8_t gcm_key[KEY_LEN];
+  bool gcm_key_valid;
   uint8_t nonce[REQUIRED_NONCE_LEN];
   size_t nonce_len;
   size_t mac_len;
   CryptoAlgorithm algorithm;
 } MbedtlsBackendState;
+
+// Compares two keys without an early exit.
+static bool same_key(const uint8_t *a, const uint8_t *b) {
+  uint8_t diff = 0;
+  for (size_t i = 0; i < KEY_LEN; i++)
+    diff |= (uint8_t)(a[i] ^ b[i]);
+  return diff == 0;
+}
 
 static int mbedtls_backend_init(void **state_out) {
   MbedtlsBackendState *state =
@@ -75,10 +87,17 @@ static int mbedtls_backend_configure(void *state_ptr, CryptoAlgorithm algorithm,
   int ret = 0;
   switch (algorithm) {
   case CRYPTO_ALGO_AES_GCM:
+    if (state->gcm_key_valid && same_key(state->gcm_key, key))
+      break; // same key: mbedtls_gcm_starts() resets the per-message state
+    state->gcm_key_valid = false;
     mbedtls_gcm_free(&state->gcm);
     mbedtls_gcm_init(&state->gcm);
     ret = mbedtls_gcm_setkey(&state->gcm, MBEDTLS_CIPHER_ID_AES, key,
                              KEY_LEN * 8);
+    if (ret == 0) {
+      memcpy(state->gcm_key, key, KEY_LEN);
+      state->gcm_key_valid = true;
+    }
     break;
   case CRYPTO_ALGO_CHACHA20_POLY1305:
     mbedtls_chachapoly_free(&state->chachapoly);

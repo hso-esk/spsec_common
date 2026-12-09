@@ -67,10 +67,11 @@
 
 #define CPMT_AUTH_TIME 8
 #define CPMT_SYNC 9
+// Sync Time Broadcast CAN ID (SPsec302 v1.42 §6.6.1): priority 0h, bit 25,
+// base 021h, CPMT_SYNC, source addressing (bit 7 = 0), pid field reserved 00h.
+#define SPSEC_SYNC_BROADCAST_ID (0x02210000u | ((uint32_t)CPMT_SYNC << 8))
 #define CPMT_HB 10
-#define CPMT_EVT 11
 #define CPMT_INTERN_EVT 12
-#define CPMT_INTERN_RD 13
 
 // Main wrapper for SPsec messages
 typedef struct {
@@ -80,8 +81,11 @@ typedef struct {
 SPsecMessage *spsecmessage_new(uint8_t msg_type, void *msg_content_ptr);
 void spsecmessage_free(SPsecMessage *msg_ptr);
 
-// Frees an SPsecMessage and its content via type-specific destructor.
+// Frees an SPsecMessage and its content by msg_type; a plain free(msg_content_ptr) leaks heap
+// owned by app-data/heartbeat/sync-broadcast content.
 void spsecmessage_dispose(SPsecMessage *msg_ptr);
+// Frees the content with its type's destructor (nested buffers included), not the wrapper.
+void spsecmessage_free_content(SPsecMessage *msg_ptr);
 
 // SPsec Session establishment messages
 typedef struct {
@@ -242,7 +246,6 @@ typedef struct {
 
 SPsecSessionTerminateMessage *
 spsecsessionterminatemsg_new(uint8_t participant_id, uint32_t cnt);
-
 void spsecsessionterminatemsg_free(SPsecSessionTerminateMessage *msg_ptr);
 
 // SPsec time synchronization messages
@@ -257,7 +260,7 @@ void timesyncrequest_free(SPsecTimeSyncRequest *msg_ptr);
 
 typedef struct {
   uint8_t timestamp[8];
-  uint8_t csalt[4]; // Communication Key Derivation Salt
+  uint8_t csalt[CSALT_LEN]; // Communication Key Derivation Salt
   uint8_t *auth_tag_ptr;
   size_t auth_tag_len;
   uint8_t participant_id;

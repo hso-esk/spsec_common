@@ -14,7 +14,8 @@
 
 #include <stddef.h>
 
-// Platform log sink: writes formatted log messages to output.
+// Platform log sink (HAL): spsec_common.c formats lines and calls these; the platform picks the
+// destination (stdout/file on Linux); port by reimplementing the four.
 
 /** @brief Emit already-formatted log bytes to the platform sink. */
 void platform_log_write(const char *data_ptr, size_t len);

@@ -102,6 +102,10 @@ typedef enum {
   SPSEC_ERROR_PLATFORM_TIMER = -45,  /**< Timer operation failed */
   SPSEC_ERROR_PLATFORM_RANDOM = -46, /**< Random number generation failed */
   SPSEC_ERROR_PLATFORM_SOCKET = -47, /**< Socket operation failed */
+  SPSEC_ERROR_KEY_SET_INCOMPLETE =
+      -48, /**< Key ID written before key and salt in this session */
+  SPSEC_ERROR_REGISTER_LENGTH_TOO_SMALL =
+      -49, /**< Write shorter than the register (session error 05h) */
 } spsec_result_t;
 
 // 8-bit signed type, big enough for all spsec_result_t values.

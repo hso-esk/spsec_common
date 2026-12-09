@@ -66,7 +66,7 @@
 #define WOLFSSL_HMAC
 #endif
 
-/* Disable Unused Algorithms */
+/* Disable unused algorithms to save space */
 #ifndef NO_RSA
 #define NO_RSA
 #endif

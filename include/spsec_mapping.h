@@ -9,7 +9,7 @@
  * included within the root folder of this work.
  */
 
-// Helpers to map key/salt selectors to registers and validate lengths.
+// Helpers to map key/salt selectors to registers and validate register lengths.
 
 #ifndef SPSEC_MAPPING_H
 #define SPSEC_MAPPING_H
@@ -38,17 +38,20 @@ static inline bool spsec_is_known_register(uint8_t reg,
       {SPSEC_REG_INTEGRATOR_KEY_ID, 4},
       {SPSEC_REG_SEED_KEY_ID, 4},
       {SPSEC_REG_SECURE_HEARTBEAT_TIMING, 1},
-      {SPSEC_REG_SECURE_HEARTBEAT_MONITOR, 4},
       {SPSEC_REG_SYNC_ROLE_ACTIVATION, 1}, // SPsec302 V40: 63h, 8 bits
       {SPSEC_REG_PARTICIPANT_ID, 1},       // SPsec302 V40: 60h, 8 bits (1-127)
-      {SPSEC_REG_CAN_FD_BIT_RATE, 2},      // SPsec302 V40: 7Bh, 16 bits
-      {SPSEC_REG_MANUFACTURER_RESET, 4},   // SPsec302 V40: 7Fh, 32 bits
+      {SPSEC_REG_TIMESTAMP_VALIDITY_BITS, 1}, // 64h, 8 bits
+      {SPSEC_REG_CAN_FD_BIT_RATE, 2},      // 7Bh, 16 bits
+      {SPSEC_REG_DEVICE_RESET, 4},         // 7Dh, 32 bits
+      {SPSEC_REG_RESET_UNCOMMISSIONED, 4}, // 7Eh, 32 bits
+      {SPSEC_REG_MANUFACTURER_RESET, 4},   // 7Fh, 32 bits
       {SPSEC_REG_DEVICE_IDENTIFICATION, 0}, // SPsec302 V40: 81h, string (variable length)
       {SPSEC_REG_MCU_SERIAL_NUMBER, 16},       // SPsec302 V40: 82h, 128 bits
-      {SPSEC_REG_CODE_UPDATE_CAPABILITIES, 4}, // SPsec302 V40: 90h, 32 bits
-      {SPSEC_REG_PUBLIC_AUTH_KEY, KEY_LEN},    // SPsec302 V40: 91h, 256 bits (public key)
+      {SPSEC_REG_CODE_UPDATE_CAPABILITIES, 4}, // D0h (extension), 32 bits
+      {SPSEC_REG_PUBLIC_AUTH_KEY, KEY_LEN},    // D1h (extension), public key
       {SPSEC_REG_CODE_UPDATE_FILE, SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN},
       {SPSEC_REG_CORE_VERSION_INFO, 0},
+      {SPSEC_REG_GENERIC_VERSION_INFO, 0},
       {SPSEC_REG_MAPPING_VERSION_INFO, 0},
   };
   for (size_t i = 0; i < sizeof(specs) / sizeof(specs[0]); i++) {

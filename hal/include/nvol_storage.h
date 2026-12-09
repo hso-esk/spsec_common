@@ -18,7 +18,7 @@
 
 #include "keys.h" // SALT_LEN, KEY_LEN
 
-// Non-volatile storage interface for keys and configuration.
+// File-based NVOL storage, one file per data item; swap the file I/O for flash/EEPROM on a target.
 
 // Create the storage directory if needed. use_bin_format picks raw .bin vs
 // human-readable .txt.
@@ -57,7 +57,7 @@ signed char nvol_storage_delete(const char *path_ptr);
 bool nvol_storage_exists(const char *path_ptr);
 void nvol_storage_list_keys(void);
 
-// Load key hex value from provisioning file (-k debug path).
+// Loads a key hex value from a "key:hexbytes" file (-k debug path); returns malloc'd buffer or NULL.
 uint8_t *retrieve_dict_from_file(const char *filename_ptr, const char *key_ptr,
                                  size_t *out_len_ptr);
 

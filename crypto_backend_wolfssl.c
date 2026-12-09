@@ -462,7 +462,8 @@ static int wolfssl_backend_init(void **state_out) {
 }
 
 static void wolfssl_backend_destroy(void *state_ptr) {
-  /* No-op if state is NULL to avoid dropping global refcount. */
+  /* NULL state: init failed and already released the wolfCrypt refcount, so destroy(NULL) must be a
+     no-op or it drops a refcount another handler still uses. */
   if (!state_ptr)
     return;
 
@@ -487,7 +488,7 @@ static int wolfssl_backend_configure(void *state_ptr, CryptoAlgorithm algorithm,
 
   memcpy(state->key, key, KEY_LEN);
   memset(state->nonce, 0, sizeof(state->nonce));
-  /* Clamp nonce to REQUIRED_NONCE_LEN (16 bytes). */
+  /* Clamp nonce to REQUIRED_NONCE_LEN (16 bytes); the caller passes it with salt padding per SPsec302. */
   state->nonce_len =
       nonce_len > REQUIRED_NONCE_LEN ? REQUIRED_NONCE_LEN : nonce_len;
   memcpy(state->nonce, nonce, state->nonce_len);

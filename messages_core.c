@@ -23,8 +23,8 @@ int8_t generate_nonce_from_session_cnt(uint32_t session_cnt, uint8_t **nonce_ptr
                                        SPsecSalt *spsec_salt_ptr) {
   if (session_cnt >= UINT32_MAX - SESSION_CNT_WRAP_MARGIN) {
     LOG_ERROR(logger_name_ptr,
-              "Session counter %u is within %u of wrapping - refusing to "
-              "generate a nonce to avoid reuse; session must be re-established",
+              SPSEC_MSG("Session counter %u is within %u of wrapping - refusing to "
+              "generate a nonce to avoid reuse; session must be re-established", "Session counter %u within %u of wrap: no nonce, re-establish"),
               session_cnt, SESSION_CNT_WRAP_MARGIN);
     return -4;
   }
@@ -75,11 +75,12 @@ void spsecmessage_free(SPsecMessage *msg_ptr) {
   }
 }
 
-void spsecmessage_dispose(SPsecMessage *msg_ptr) {
+void spsecmessage_free_content(SPsecMessage *msg_ptr) {
   if (!msg_ptr) {
     return;
   }
-  // Free nested buffers via type-specific destructor before freeing wrapper.
+  // Type-appropriate destructor so nested heap buffers are not leaked; list every heap-owning type,
+  // the default case handles flat structs.
   switch (msg_ptr->msg_type) {
   case MSGTYPE_APP_DATA:
     spsecappdata_free(msg_ptr->msg_content_ptr);
@@ -96,9 +97,19 @@ void spsecmessage_dispose(SPsecMessage *msg_ptr) {
   case MSGTYPE_CLIENT_WRITE_SEGMENT:
     spsecwritesegmentrequest_free(msg_ptr->msg_content_ptr);
     break;
+  // No case 8: on receive it is CPMT_AUTH_TIME (flat), not MSGTYPE_SERVER_READ_SEGMENT;
+  // server responses are never parsed into messages.
   default:
     free(msg_ptr->msg_content_ptr);
     break;
   }
+  msg_ptr->msg_content_ptr = NULL;
+}
+
+void spsecmessage_dispose(SPsecMessage *msg_ptr) {
+  if (!msg_ptr) {
+    return;
+  }
+  spsecmessage_free_content(msg_ptr);
   spsecmessage_free(msg_ptr);
 }

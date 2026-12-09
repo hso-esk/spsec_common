@@ -19,4 +19,9 @@
 // (it should only set a flag).
 void platform_request_stop_on_signal(void (*on_stop_ptr)(void));
 
+#include <stdint.h>
+
+// Wait at least us microseconds (nanosleep on Linux, busy wait on bare metal).
+void platform_sleep_us(uint32_t us);
+
 #endif // PLATFORM_SYSTEM_H

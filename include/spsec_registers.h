@@ -20,7 +20,7 @@
 #define SPSEC_CAPABILITY_BACKEND_MBEDTLS (1U << 4)
 #define SPSEC_CAPABILITY_BACKEND_WOLFSSL (1U << 5)
 
-// Register definitions per SPsec201 V0.33 and SPsec302 CAN FD Mapping V0.33.
+// Register definitions per SPsec201 v1.38 and SPsec302 CAN FD Mapping v1.44.
 
 /* Register Address Definitions */
 typedef enum {
@@ -32,9 +32,9 @@ typedef enum {
   SPSEC_REG_SEED_KEY = 0x23,         /* 256 bits */
 
   /* 30h-3Fh: Key Salt (Write-Only) */
-  SPSEC_REG_PROVISIONING_KEY_SALT = 0x31, /* 64 bits */
-  SPSEC_REG_INTEGRATOR_KEY_SALT = 0x32,   /* 64 bits */
-  SPSEC_REG_SEED_KEY_SALT = 0x33,         /* 64 bits */
+  SPSEC_REG_PROVISIONING_KEY_SALT = 0x31, /* 128 bits */
+  SPSEC_REG_INTEGRATOR_KEY_SALT = 0x32,   /* 128 bits */
+  SPSEC_REG_SEED_KEY_SALT = 0x33,         /* 128 bits */
 
   /* 40h-4Fh: Key ID (Read-Write) */
   SPSEC_REG_PROVISIONING_KEY_ID = 0x41, /* 32 bits */
@@ -44,32 +44,34 @@ typedef enum {
   /* 50h-5Fh: SPsec Information (Read-Only) */
   SPSEC_REG_STATUS = 0x50,               /* 8 bits */
   SPSEC_REG_LAST_SECURITY_EVENT = 0x51,  /* 16 bits */
-  SPSEC_REG_CORE_VERSION_INFO = 0x58,    /* String */
+  SPSEC_REG_CORE_VERSION_INFO = 0x57,    /* String: SPsec firmware version */
+  SPSEC_REG_GENERIC_VERSION_INFO = 0x58, /* String: "201-x.yy" */
   SPSEC_REG_MAPPING_VERSION_INFO = 0x59, /* String */
 
-  /* 60h-7Fh: SPsec Configuration (Read-Write) */
-  SPSEC_REG_PARTICIPANT_ID = 0x60,           /* 8 bits, range 1-127 */
+  /* 60h-7Fh: SPsec Configuration */
+  SPSEC_REG_PARTICIPANT_ID = 0x60,           /* 8 bits, WO, next power cycle, 0 disables */
   SPSEC_REG_SECURE_HEARTBEAT_TIMING = 0x61,  /* 8 bits */
-  SPSEC_REG_SECURE_HEARTBEAT_MONITOR = 0x62, /* 32 bits */
   SPSEC_REG_SYNC_ROLE_ACTIVATION = 0x63,     /* 8 bits */
-  SPSEC_REG_CAN_FD_BIT_RATE = 0x7B,          /* 16 bits, write-only */
-  SPSEC_REG_MANUFACTURER_RESET = 0x7F,       /* 32 bits, write-only */
+  SPSEC_REG_TIMESTAMP_VALIDITY_BITS = 0x64,  /* 8 bits, CONST here (fixed at start) */
+  SPSEC_REG_CAN_FD_BIT_RATE = 0x7B,          /* 16 bits, RW, next power cycle, default 0102h */
+  SPSEC_REG_DEVICE_RESET = 0x7D,             /* 32 bits, write-only */
+  SPSEC_REG_RESET_UNCOMMISSIONED = 0x7E,     /* 32 bits, write-only, Provisioning session */
+  SPSEC_REG_MANUFACTURER_RESET = 0x7F,       /* 32 bits, write-only, Integrator session */
 
   /* 80h-8Fh: SPsec Device Information (Read-Only) */
   SPSEC_REG_DEVICE_IDENTIFICATION = 0x81, /* String */
   SPSEC_REG_MCU_SERIAL_NUMBER = 0x82,     /* 128 bits */
 
-  /* 90h-9Fh: Code Updates */
-  SPSEC_REG_CODE_UPDATE_CAPABILITIES = 0x90, /* 32 bits, read-only */
-  SPSEC_REG_PUBLIC_AUTH_KEY = 0x91,          /* Read-only */
-  SPSEC_REG_CODE_UPDATE_FILE = 0x92,         /* Write-only */
-
-  /* D0h-EFh: Manufacturer Specific (Read-Write) */
+  /* D0h-EFh: Manufacturer Specific. Code update is an extension of this
+   * implementation, not part of SPsec201/302 v1.38/v1.44. */
   SPSEC_REG_MANUFACTURER_SPECIFIC_START = 0xD0,
+  SPSEC_REG_CODE_UPDATE_CAPABILITIES = 0xD0, /* 32 bits, read-only */
+  SPSEC_REG_PUBLIC_AUTH_KEY = 0xD1,          /* Read-only */
+  SPSEC_REG_CODE_UPDATE_FILE = 0xD2,         /* Write-only */
   SPSEC_REG_MANUFACTURER_SPECIFIC_END = 0xEF
 } spsec_register_t;
 
-/* Maximum length of the Code Update File (0x92), 4096 bytes. */
+/* Maximum length of the Code Update File (D2h), 4096 bytes. */
 #ifndef SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN
 #define SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN 4096U
 #endif
@@ -112,10 +114,10 @@ typedef enum {
 
 /* CAN FD Nominal Bitrate Values */
 typedef enum {
-  SPSEC_CAN_NOMINAL_1000KBPS = 0, /* Mandatory */
+  SPSEC_CAN_NOMINAL_1000KBPS = 0,
   SPSEC_CAN_NOMINAL_800KBPS = 1,
-  SPSEC_CAN_NOMINAL_500KBPS = 2, /* Mandatory */
-  SPSEC_CAN_NOMINAL_250KBPS = 3, /* Mandatory */
+  SPSEC_CAN_NOMINAL_500KBPS = 2, /* default */
+  SPSEC_CAN_NOMINAL_250KBPS = 3,
   /* A0-FF: manufacturer specific */
   SPSEC_CAN_NOMINAL_MANUFACTURER_MIN = 0xA0,
   SPSEC_CAN_NOMINAL_MANUFACTURER_MAX = 0xFF
@@ -123,30 +125,51 @@ typedef enum {
 
 /* CAN FD Data Bitrate Values */
 typedef enum {
-  SPSEC_CAN_DATA_1MBPS = 0, /* Mandatory */
-  SPSEC_CAN_DATA_2MBPS = 1, /* Mandatory */
+  SPSEC_CAN_DATA_1MBPS = 0,
+  SPSEC_CAN_DATA_2MBPS = 1, /* default */
   SPSEC_CAN_DATA_4MBPS = 2,
-  SPSEC_CAN_DATA_5MBPS = 3, /* Mandatory */
-  SPSEC_CAN_DATA_8MBPS = 4,
-  SPSEC_CAN_DATA_10MBPS = 5,
+  SPSEC_CAN_DATA_5MBPS = 3,
   /* A0-FF: manufacturer specific */
   SPSEC_CAN_DATA_MANUFACTURER_MIN = 0xA0,
   SPSEC_CAN_DATA_MANUFACTURER_MAX = 0xFF
 } spsec_can_data_bitrate_t;
 
-/* Key Selector Values */
+/* Key Selector Values (SPsec302 v1.44 §2.7): only base keys are addressed;
+ * derived keys never are (SPsec201 v1.38 §2.8). */
 typedef enum {
   SPSEC_KEY_SELECTOR_RESERVED = 0,
-  SPSEC_KEY_SELECTOR_ZERO_KEY = 1,
-  SPSEC_KEY_SELECTOR_SESSION_KEY = 2,
-  SPSEC_KEY_SELECTOR_EVEN_COMM_KEY = 3,
-  SPSEC_KEY_SELECTOR_ODD_COMM_KEY = 4,
-  SPSEC_KEY_SELECTOR_PARAM_AUTH_KEY = 5,
-  /* 6-12: Reserved */
+  SPSEC_KEY_SELECTOR_ZERO_KEY = 1, /* Device Claim Token */
+  /* 2-12: Reserved */
   SPSEC_KEY_SELECTOR_SEED_KEY = 13,
   SPSEC_KEY_SELECTOR_INTEGRATOR_KEY = 14,
   SPSEC_KEY_SELECTOR_PROVISIONING_KEY = 15
 } spsec_key_selector_t;
+
+/* Error codes in Server Read Initiate, Write Initiate and Write Segment responses (SPsec302 v1.42);
+   05h is new and shifts later codes by one. On any error len is zero. */
+typedef enum {
+  SPSEC_SESS_ERR_NONE = 0x00,
+  SPSEC_SESS_ERR_WRITE_FAILURE = 0x01,
+  SPSEC_SESS_ERR_REGISTER_NOT_FOUND = 0x02,
+  SPSEC_SESS_ERR_BUFFER_TOO_SMALL = 0x03,
+  SPSEC_SESS_ERR_WRITE_TOO_LARGE = 0x04,
+  SPSEC_SESS_ERR_WRITE_TOO_SMALL = 0x05,
+  SPSEC_SESS_ERR_READ_NOT_ALLOWED = 0x06,
+  SPSEC_SESS_ERR_WRITE_NOT_ALLOWED = 0x07,
+  SPSEC_SESS_ERR_KEY_NOT_ALLOWED = 0x08,
+  SPSEC_SESS_ERR_ALREADY_SET = 0x09,
+  SPSEC_SESS_ERR_KEY_SET_INCOMPLETE = 0x0A,
+  /* 80h-FFh: manufacturer specific */
+  SPSEC_SESS_ERR_INTERNAL = 0x80
+} spsec_session_err_t;
+
+/* Data plane payload a Participant may send: 48 bytes (SPsec302 v1.42 §1.2); 54 bytes remain after
+   the 10 byte Security Stamp, padding FFh sits before the stamp. */
+#define SPSEC_DATA_PLANE_MAX_PAYLOAD 48U
+
+/* Largest register data carried by one Read/Write Segment: 64-byte CAN FD
+ * frame minus the 8-byte authentication tag. */
+#define SPSEC_SESS_MAX_SEGMENT_DATA 56U
 
 /* Register Access Types */
 typedef enum {
@@ -195,9 +218,9 @@ typedef enum {
 typedef enum {
   SPSEC_KEY_ID_INVALID = 0x00000000,
   SPSEC_KEY_ID_RESERVED = (int32_t)0xFFFFFFFF,
-  SPSEC_MANUFACTURER_RESET_VALUE = 0x1D04E5E1,
-  SPSEC_HEARTBEAT_MONITOR_NONE = 0x00000000,
-  SPSEC_HEARTBEAT_MONITOR_ALL = (int32_t)0xFFFFFFFF
+  SPSEC_MANUFACTURER_RESET_VALUE = 0x1D04E5E1,     /* 7Fh */
+  SPSEC_RESET_UNCOMMISSIONED_VALUE = (int32_t)0xAD04E5E1, /* 7Eh */
+  SPSEC_DEVICE_RESET_VALUE = 0x4E5E1205             /* 7Dh */
 } spsec_special_values_t;
 
 /* Sync Role Activation Values */
@@ -218,13 +241,6 @@ typedef union {
   } bits;
 } spsec_status_t;
 
-/* Secure Heartbeat Monitoring (62h) */
-typedef struct {
-  uint8_t participant_ids[4];          /* Up to 4 participant IDs to monitor */
-  uint64_t last_heartbeat_received[4]; /* Last heartbeat timestamp per
-                                          participant ID */
-} spsec_heartbeat_monitor_t;
-
 /* CAN FD Bit Rate Register (7Bh) */
 typedef union {
   uint16_t raw;
@@ -239,7 +255,7 @@ typedef struct {
   uint8_t serial[16]; /* 128-bit MCU serial number */
 } spsec_mcu_serial_t;
 
-/* Code Update Capabilities (90h) */
+/* Code Update Capabilities (D0h) */
 typedef union {
   uint32_t raw;
   struct {

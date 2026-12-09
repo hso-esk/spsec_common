@@ -9,7 +9,8 @@
  * included within the root folder of this work.
  */
 
-/* Minimal Mbed TLS configuration: AES-GCM, HMAC-SHA256, CTR-DRBG. */
+/* Minimal Mbed TLS configuration: AES-GCM, SHA-256/MD, HKDF and HMAC-DRBG only;
+   TLS, X.509 and ECC are disabled. */
 
 #ifndef MBEDTLS_CONFIG_SPSEC_H
 #define MBEDTLS_CONFIG_SPSEC_H

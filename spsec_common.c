@@ -21,6 +21,54 @@
 int current_log_level = LOG_LEVEL_INFO;
 static bool g_structured_output = false;
 
+// Structured (JSON) log output; SPSEC_LOG_JSON=0 leaves it out and
+// configure_logging_structured() then has no effect.
+#ifndef SPSEC_LOG_JSON
+#define SPSEC_LOG_JSON 1
+#endif
+
+#if SPSEC_LOG_JSON
+// While set, log_write() escapes its output for use inside a JSON string.
+static bool g_json_escape = false;
+
+// Appends the JSON escape of one byte to out_ptr (at most 6 bytes); returns the
+// number of bytes written. Quote, backslash and bytes below 0x20 are escaped.
+static size_t json_escape_byte(char *out_ptr, unsigned char ch) {
+  static const char hex[] = "0123456789abcdef";
+  if (ch == '"' || ch == '\\') {
+    out_ptr[0] = '\\';
+    out_ptr[1] = (char)ch;
+    return 2;
+  }
+  if (ch < 0x20) {
+    out_ptr[0] = '\\';
+    out_ptr[1] = 'u';
+    out_ptr[2] = '0';
+    out_ptr[3] = '0';
+    out_ptr[4] = hex[ch >> 4];
+    out_ptr[5] = hex[ch & 0xF];
+    return 6;
+  }
+  out_ptr[0] = (char)ch;
+  return 1;
+}
+
+// Escapes in_ptr into out_ptr (truncated to fit, always terminated).
+static void json_escape_str(char *out_ptr, size_t cap, const char *in_ptr) {
+  size_t o = 0;
+  for (; in_ptr && *in_ptr; ++in_ptr) {
+    char tmp[6];
+    size_t n = json_escape_byte(tmp, (unsigned char)*in_ptr);
+    if (o + n + 1 > cap)
+      break;
+    memcpy(out_ptr + o, tmp, n);
+    o += n;
+  }
+  if (cap > 0)
+    out_ptr[o] = '\0';
+}
+#endif /* SPSEC_LOG_JSON */
+
 // Formats one segment and hands it to the platform log sink (HAL) -- the
 // only coupling between the portable log formatter and the OS.
 static void log_write(const char *fmt_ptr, ...) {
@@ -32,10 +80,29 @@ static void log_write(const char *fmt_ptr, ...) {
   if (n < 0)
     return;
   size_t len = (n < (int)sizeof(buf)) ? (size_t)n : sizeof(buf) - 1;
+#if SPSEC_LOG_JSON
+  if (g_json_escape) {
+    char out[64];
+    size_t o = 0;
+    for (size_t i = 0; i < len; ++i) {
+      char tmp[6];
+      size_t k = json_escape_byte(tmp, (unsigned char)buf[i]);
+      if (o + k > sizeof(out)) {
+        platform_log_write(out, o);
+        o = 0;
+      }
+      memcpy(out + o, tmp, k);
+      o += k;
+    }
+    if (o > 0)
+      platform_log_write(out, o);
+    return;
+  }
+#endif
   platform_log_write(buf, len);
 }
 
-// Print string segment without dynamic precision for embedded compatibility.
+// Prints a literal segment without "%.*s", unsupported by some printf implementations (DbgConsole_Printf).
 static void log_print_literal_segment(const char *start_ptr, int len) {
   // Print in small chunks to avoid large stack buffers
   enum { CHUNK = 64 };
@@ -84,7 +151,26 @@ static void build_width_format(char *out_ptr, size_t out_size, bool zero_pad,
   out_ptr[(pos < out_size) ? pos : (out_size - 1)] = '\0';
 }
 
-// Print size_t without relying on "%zu" (not supported by some printf backends)
+// 64-bit decimal without %zu/%lld/%llu: small libraries (newlib-nano on the LPC55S16) print "ld"/"lu".
+static void log_print_u64_decimal(unsigned long long value, bool negative, bool zero_pad,
+                                  int width) {
+  char buf[24];
+  int n = (int)sizeof(buf) - 1;
+  buf[n] = '\0';
+  do {
+    buf[--n] = (char)('0' + (int)(value % 10U));
+    value /= 10U;
+  } while (value != 0 && n > 1);
+  int digits = (int)sizeof(buf) - 1 - n + (negative ? 1 : 0);
+  if (negative && zero_pad)
+    log_write("-");
+  for (int i = digits; i < width; ++i)
+    log_write("%c", zero_pad ? '0' : ' ');
+  if (negative && !zero_pad)
+    log_write("-");
+  log_write("%s", &buf[n]);
+}
+
 static void log_print_size_t_decimal(size_t value, bool zero_pad, int width) {
   // Convert value to decimal string (no dynamic allocation)
   char digits[32];
@@ -195,12 +281,8 @@ static void print_formatted_message(const char *format_ptr, va_list args_ptr) {
     case 'd': {
       if (is_long_long) {
         long long v = va_arg(args_ptr, long long);
-        if (width > 0) {
-          char fmt_ptr[16];
-          build_width_format(fmt_ptr, sizeof(fmt_ptr), zero_pad, width, "lld");
-          log_write(fmt_ptr, v);
-        } else
-          log_write("%lld", v);
+        unsigned long long mag = v < 0 ? 0ULL - (unsigned long long)v : (unsigned long long)v;
+        log_print_u64_decimal(mag, v < 0, zero_pad, width);
       } else if (is_long) {
         long v = va_arg(args_ptr, long);
         if (width > 0) {
@@ -226,12 +308,7 @@ static void print_formatted_message(const char *format_ptr, va_list args_ptr) {
         log_print_size_t_decimal(v, zero_pad, width);
       } else if (is_long_long) {
         unsigned long long v = va_arg(args_ptr, unsigned long long);
-        if (width > 0) {
-          char fmt_ptr[16];
-          build_width_format(fmt_ptr, sizeof(fmt_ptr), zero_pad, width, "llu");
-          log_write(fmt_ptr, v);
-        } else
-          log_write("%llu", v);
+        log_print_u64_decimal(v, false, zero_pad, width);
       } else if (is_long) {
         unsigned long v = va_arg(args_ptr, unsigned long);
         if (width > 0) {
@@ -341,18 +418,29 @@ void log_message(int level, const char *name_ptr, const char *format_ptr, ...) {
   char prefix[64];
   platform_time_format(prefix, sizeof(prefix), level_str[level / 10 - 1], name_ptr);
 
+#if SPSEC_LOG_JSON
   if (g_structured_output) {
     /* Structured JSON logging */
+    // The prefix and the logger name are escaped as well: they can hold text
+    // from the bus.
+    char prefix_esc[6 * sizeof(prefix)];
+    char name_esc[128];
+    json_escape_str(prefix_esc, sizeof(prefix_esc), prefix);
+    json_escape_str(name_esc, sizeof(name_esc), name_ptr);
     log_write("{\"timestamp\":\"%s\",\"level\":\"%s\",\"logger\":\"%s\","
               "\"message\":\"",
-              prefix, level_str[level / 10 - 1], name_ptr);
+              prefix_esc, level_str[level / 10 - 1], name_esc);
     va_list args_ptr;
     va_start(args_ptr, format_ptr);
-    /* Message string is written directly into JSON output. */
+    /* Message string is escaped while it is written into the JSON output. */
+    g_json_escape = true;
     print_formatted_message(format_ptr, args_ptr);
+    g_json_escape = false;
     va_end(args_ptr);
     log_write("\"}\n");
-  } else {
+  } else
+#endif
+  {
     /* Plain text logging */
     log_write("%s", prefix);
     va_list args_ptr;
@@ -364,6 +452,120 @@ void log_message(int level, const char *name_ptr, const char *format_ptr, ...) {
 
   platform_log_flush();
 }
+
+#if defined(SPSEC_LOG_TAGS) && SPSEC_LOG_TAGS
+// Tag lines (docs/LOG_TAGS.md): "<time> #<level letter><id: 6 hex digits>[ <argument>]..."; no printf,
+// written in pieces of sizeof(buf) to the platform log sink.
+typedef struct {
+  char buf[64];
+  size_t len;
+} log_tag_line_t;
+
+static void log_tag_put(log_tag_line_t *line_ptr, char c) {
+  if (line_ptr->len == sizeof(line_ptr->buf)) {
+    platform_log_write(line_ptr->buf, line_ptr->len);
+    line_ptr->len = 0;
+  }
+  line_ptr->buf[line_ptr->len++] = c;
+}
+
+static void log_tag_put_hex(log_tag_line_t *line_ptr, unsigned long long value, int min_digits) {
+  char digits[16];
+  int n = 0;
+  do {
+    digits[n++] = "0123456789abcdef"[value & 0xFu];
+    value >>= 4;
+  } while (value != 0 || n < min_digits);
+  while (n > 0)
+    log_tag_put(line_ptr, digits[--n]);
+}
+
+static void log_tag_put_signed(log_tag_line_t *line_ptr, long long value) {
+  if (value < 0) {
+    log_tag_put(line_ptr, '-');
+    log_tag_put_hex(line_ptr, 0ULL - (unsigned long long)value, 1);
+  } else {
+    log_tag_put_hex(line_ptr, (unsigned long long)value, 1);
+  }
+}
+
+void spsec_log_tag(uint32_t hash, uint32_t kinds_level, ...) {
+  uint32_t level_index = kinds_level >> 29; // 1 (DEBUG) .. 5 (CRITICAL)
+  if (level_index < 1u || level_index > 5u)
+    level_index = 5u;
+  if ((int)level_index * 10 < current_log_level)
+    return;
+
+  log_tag_line_t line;
+  line.len = 0;
+  // The platform's time stamp: its log prefix up to the first " - ".
+  char prefix[64];
+  prefix[0] = '\0';
+  platform_time_format(prefix, sizeof(prefix), "", "");
+  for (const char *p_ptr = prefix; *p_ptr != '\0'; p_ptr++) {
+    if (p_ptr[0] == ' ' && p_ptr[1] == '-' && p_ptr[2] == ' ')
+      break;
+    log_tag_put(&line, *p_ptr);
+  }
+  log_tag_put(&line, ' ');
+  log_tag_put(&line, '#');
+  log_tag_put(&line, "DIWEC"[level_index - 1u]);
+  log_tag_put_hex(&line, spsec_log_id(hash), 6);
+
+  va_list args_ptr;
+  va_start(args_ptr, kinds_level);
+  for (uint32_t kinds = kinds_level & 0x1FFFFFFFu; kinds != 0; kinds >>= 3) {
+    log_tag_put(&line, ' ');
+    switch (kinds & 7u) {
+    case SPSEC_LOG_KIND_INT:
+      log_tag_put_signed(&line, va_arg(args_ptr, int));
+      break;
+    case SPSEC_LOG_KIND_UINT:
+      log_tag_put_hex(&line, va_arg(args_ptr, unsigned int), 1);
+      break;
+    case SPSEC_LOG_KIND_INT64:
+      log_tag_put_signed(&line, va_arg(args_ptr, long long));
+      break;
+    case SPSEC_LOG_KIND_UINT64:
+      log_tag_put_hex(&line, va_arg(args_ptr, unsigned long long), 1);
+      break;
+    case SPSEC_LOG_KIND_STRING: {
+      const char *s_ptr = va_arg(args_ptr, const char *);
+      if (!s_ptr)
+        s_ptr = "(null)";
+      log_tag_put(&line, '"');
+      for (; *s_ptr != '\0'; s_ptr++) {
+        unsigned char ch = (unsigned char)*s_ptr;
+        if (ch == '"' || ch == '\\' || ch < 0x20u || ch >= 0x7Fu) {
+          log_tag_put(&line, '\\');
+          log_tag_put(&line, 'x');
+          log_tag_put_hex(&line, ch, 2);
+        } else {
+          log_tag_put(&line, (char)ch);
+        }
+      }
+      log_tag_put(&line, '"');
+      break;
+    }
+    case SPSEC_LOG_KIND_POINTER:
+      log_tag_put_hex(&line, (unsigned long long)(uintptr_t)va_arg(args_ptr, void *), 1);
+      break;
+    default: { // SPSEC_LOG_KIND_DOUBLE
+      double v = va_arg(args_ptr, double);
+      unsigned long long bits = 0;
+      memcpy(&bits, &v, sizeof(v) < sizeof(bits) ? sizeof(v) : sizeof(bits));
+      log_tag_put(&line, '~');
+      log_tag_put_hex(&line, bits, 1);
+      break;
+    }
+    }
+  }
+  va_end(args_ptr);
+  log_tag_put(&line, '\n');
+  platform_log_write(line.buf, line.len);
+  platform_log_flush();
+}
+#endif
 
 void format_byte_array(char *buffer_ptr, size_t buffer_size, const uint8_t *array_ptr,
                        size_t array_len) {
