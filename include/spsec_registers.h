@@ -68,6 +68,9 @@ typedef enum {
   SPSEC_REG_CODE_UPDATE_CAPABILITIES = 0xD0, /* 32 bits, read-only */
   SPSEC_REG_PUBLIC_AUTH_KEY = 0xD1,          /* Read-only */
   SPSEC_REG_CODE_UPDATE_FILE = 0xD2,         /* Write-only */
+  SPSEC_REG_FLM_STATUS = 0xD3,               /* Read-only, FLM status record */
+  SPSEC_REG_FLM_RECEIPT_CHALLENGE = 0xD4,    /* Write-only, install receipt challenge (FLM ADR 0037) */
+  SPSEC_REG_FLM_RECEIPT = 0xD5,              /* Read-only, install receipt (FLM ADR 0037) */
   SPSEC_REG_MANUFACTURER_SPECIFIC_END = 0xEF
 } spsec_register_t;
 
@@ -75,6 +78,24 @@ typedef enum {
 #ifndef SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN
 #define SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN 4096U
 #endif
+
+/* FLM status record in D3h (FLM_STATUS_LEN, flm_update.h), little-endian:
+ * [0] format (1; 0 = FLM not available) [1] state [2] maintenance
+ * [4..7] installed version [8..11] staged version (0 = none)
+ * [12..13] last result (int16) [14..15] stagings this power cycle
+ * [16..19] update-bank erase count. */
+#define SPSEC_REG_FLM_STATUS_LEN 20U
+
+/* FLM install receipt (FLM ADR 0037, 0043), component 0, Integrator Key session only.
+ * D4h (write-only, 16 bytes): the FLM SUIT service's fresh challenge, kept in RAM
+ * (a reset drops it; a new one replaces it).
+ * D5h (read-only, 52 bytes): the D3h status record as it is now, then
+ * HMAC-SHA256(K_rcpt, "FLM receipt v1" || 00h || status record || challenge),
+ * K_rcpt = HKDF-SHA256(PSK_UP, salt 0^32, info "FLM receipt key v1"). Reading
+ * uses the challenge up: no challenge, no receipt. Only participants with
+ * PSK_UP (HMAC profile) have these registers (D0h bit 2). */
+#define SPSEC_REG_FLM_RECEIPT_CHALLENGE_LEN 16U
+#define SPSEC_REG_FLM_RECEIPT_LEN 52U
 
 /* SPsec Participant States as defined in the specification */
 typedef enum {

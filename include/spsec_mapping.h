@@ -50,6 +50,9 @@ static inline bool spsec_is_known_register(uint8_t reg,
       {SPSEC_REG_CODE_UPDATE_CAPABILITIES, 4}, // D0h (extension), 32 bits
       {SPSEC_REG_PUBLIC_AUTH_KEY, KEY_LEN},    // D1h (extension), public key
       {SPSEC_REG_CODE_UPDATE_FILE, SPSEC_REG_CODE_UPDATE_FILE_MAX_LEN},
+      {SPSEC_REG_FLM_STATUS, SPSEC_REG_FLM_STATUS_LEN}, // D3h (extension), FLM status
+      {SPSEC_REG_FLM_RECEIPT_CHALLENGE, SPSEC_REG_FLM_RECEIPT_CHALLENGE_LEN}, // D4h (extension)
+      {SPSEC_REG_FLM_RECEIPT, SPSEC_REG_FLM_RECEIPT_LEN},                     // D5h (extension)
       {SPSEC_REG_CORE_VERSION_INFO, 0},
       {SPSEC_REG_GENERIC_VERSION_INFO, 0},
       {SPSEC_REG_MAPPING_VERSION_INFO, 0},
